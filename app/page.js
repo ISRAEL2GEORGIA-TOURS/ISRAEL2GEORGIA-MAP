@@ -57,9 +57,8 @@ export default function GeorgiaGuideApp() {
         document.head.appendChild(link);
       }
 
-      leafletMap.current = L.map(mapRef.current).setView([41.7151, 44.8271], 12); // מרכז טביליסי
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap'
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
       }).addTo(leafletMap.current);
 
       markersLayer.current = L.layerGroup().addTo(leafletMap.current);
