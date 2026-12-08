@@ -2,15 +2,12 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { createClient } from '@supabase/supabase-js';
-import { MapPin, Navigation, Plus, Trash2, BarChart3, Lock, ExternalLink, Compass, Utensils, Sparkles, Info } from 'lucide-react';
+import { MapPin, Navigation, Plus, Trash2, BarChart3, Lock, Plane, CreditCard, Star, ShieldCheck, PhoneCall } from 'lucide-react';
 
-// חיבור למסד הנתונים שלך
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
-
-// סיסמת ניהול ברירת מחדל (תוכל לשנות בהגדרות Vercel)
-const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || '123456';
+const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'BLACKACE888';
 
 export default function GeorgiaGuideApp() {
   const [places, setPlaces] = useState([]);
@@ -21,7 +18,6 @@ export default function GeorgiaGuideApp() {
   const [stats, setStats] = useState({ views: 0, clicks: 0, topPlaces: [] });
   const [loading, setLoading] = useState(true);
 
-  // שדות טופס הוספת מקום חדש
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('מסעדות');
   const [newDesc, setNewDesc] = useState('');
@@ -32,7 +28,6 @@ export default function GeorgiaGuideApp() {
   const leafletMap = useRef(null);
   const markersLayer = useRef(null);
 
-  // טעינת נתונים ורישום כניסה
   useEffect(() => {
     if (!supabase) {
       setLoading(false);
@@ -42,33 +37,31 @@ export default function GeorgiaGuideApp() {
     trackEvent('page_view', 'דף ראשי');
   }, []);
 
-  // אתחול מפה חיה (Leaflet + OpenStreetMap)
   useEffect(() => {
     if (typeof window === 'undefined' || !mapRef.current || leafletMap.current) return;
 
-    const loadMap = async () => {
-      const L = (await import('leaflet')).default;
-      // טעינת עיצוב המפה
-      if (!document.getElementById('leaflet-css')) {
-        const link = document.createElement('link');
-        link.id = 'leaflet-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
+    const initMap = async () => {
+      try {
+        const L = (await import('leaflet')).default;
+        leafletMap.current = L.map(mapRef.current, { scrollWheelZoom: false }).setView([41.7151, 44.8271], 12);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(leafletMap.current);
+
+        markersLayer.current = L.layerGroup().addTo(leafletMap.current);
+        setTimeout(() => {
+          leafletMap.current?.invalidateSize();
+        }, 300);
+        updateMarkers(places);
+      } catch (err) {
+        console.error('Map init error:', err);
       }
-
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(leafletMap.current);
-
-      markersLayer.current = L.layerGroup().addTo(leafletMap.current);
-      updateMarkers(places);
     };
 
-    loadMap();
+    initMap();
   }, [loading]);
 
-  // עדכון סיכות על המפה בכל שינוי בסינון או במקומות
   useEffect(() => {
     updateMarkers(filteredPlaces);
   }, [places, selectedCategory]);
@@ -80,19 +73,19 @@ export default function GeorgiaGuideApp() {
 
     const customIcon = L.divIcon({
       className: 'custom-pin',
-      html: `<div style="background-color:#2563eb;width:24px;height:24px;border-radius:50%;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3);"></div>`,
-      iconSize: [24, 24],
-      iconAnchor: [12, 12]
+      html: `<div style="background:linear-gradient(135deg,#1d4ed8,#3b82f6);width:28px;height:28px;border-radius:50%;border:3px solid white;box-shadow:0 4px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:12px;">📍</div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 14]
     });
 
     items.forEach((place) => {
       if (place.lat && place.lng) {
         const marker = L.marker([place.lat, place.lng], { icon: customIcon })
           .bindPopup(`
-            <div dir="rtl" style="font-family:sans-serif;text-align:right;min-width:160px;">
-              <strong style="font-size:14px;color:#1e3a8a;">${place.name}</strong>
-              <p style="margin:4px 0;font-size:12px;color:#475569;">${place.description || ''}</p>
-              ${place.google_maps_url ? `<a href="${place.google_maps_url}" target="_blank" style="color:#2563eb;font-weight:bold;font-size:12px;text-decoration:none;">פתח ניווט בגוגל מפות ↗</a>` : ''}
+            <div dir="rtl" style="font-family:sans-serif;text-align:right;min-width:180px;padding:4px;">
+              <strong style="font-size:15px;color:#1e3a8a;display:block;margin-bottom:4px;">${place.name}</strong>
+              <p style="margin:0 0 8px 0;font-size:12px;color:#475569;line-height:1.4;">${place.description || ''}</p>
+              ${place.google_maps_url ? `<a href="${place.google_maps_url}" target="_blank" style="display:inline-block;background:#2563eb;color:white;padding:5px 10px;border-radius:6px;font-weight:bold;font-size:12px;text-decoration:none;">פתח ניווט בגוגל מפות ↗</a>` : ''}
             </div>
           `);
         markersLayer.current.addLayer(marker);
@@ -141,7 +134,7 @@ export default function GeorgiaGuideApp() {
     e.preventDefault();
     const parts = newCoords.split(',').map((s) => parseFloat(s.trim()));
     if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) {
-      alert('יש להזין קואורדינטות תקינות מגוגל מפות (לדוגמה: 41.7151, 44.8271)');
+      alert('יש להזין קואורדינטות מגוגל מפות (לדוגמה: 41.6934, 44.8015)');
       return;
     }
 
@@ -175,7 +168,7 @@ export default function GeorgiaGuideApp() {
     trackEvent('place_click', place.name);
     if (leafletMap.current && place.lat && place.lng) {
       leafletMap.current.flyTo([place.lat, place.lng], 16);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 180, behavior: 'smooth' });
     }
   };
 
@@ -183,54 +176,58 @@ export default function GeorgiaGuideApp() {
   const filteredPlaces = selectedCategory === 'הכל' ? places : places.filter((p) => p.category === selectedCategory);
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-900 font-sans pb-16">
-      {/* כותרת עליונה */}
-      <header className="bg-gradient-to-l from-blue-900 to-blue-700 text-white p-5 shadow-md">
-        <div className="max-w-3xl mx-auto flex justify-between items-center">
+    <div dir="rtl" className="min-h-screen bg-slate-100 text-slate-900 font-sans pb-20">
+      {/* באנר עליון יוקרתי */}
+      <header className="bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 text-white pt-8 pb-12 px-5 shadow-xl relative overflow-hidden">
+        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 relative z-10">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">ISRAEL2GEORGIA-TOURS</h1>
-            <p className="text-blue-100 text-sm mt-1">המדריך האישי והמפה האינטראקטיבית שלכם בגאורגיה</p>
+            <div className="inline-flex items-center gap-1.5 bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" /> מדריך רשמי למטיילים בגאורגיה
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-black tracking-tight">ISRAEL2GEORGIA-TOURS</h1>
+            <p className="text-blue-200 text-sm sm:text-base mt-1.5 max-w-xl">
+              זוראבי – נהג ומדריך דובר עברית | מפה חיה, מסעדות מומלצות, אטרקציות וטיפים לטיול מושלם
+            </p>
           </div>
           <a
             href="https://wa.me/995555000000"
             target="_blank"
             onClick={() => trackEvent('whatsapp_click', 'כפתור וואטסאפ ראשי')}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-full text-sm font-semibold shadow transition"
+            className="bg-emerald-500 hover:bg-emerald-600 text-white px-5 py-3 rounded-2xl text-sm font-bold shadow-lg shadow-emerald-950/30 flex items-center gap-2 transition transform hover:-translate-y-0.5 shrink-0"
           >
-            דברו עם זוראבי
+            <PhoneCall className="w-4 h-4" /> דברו איתי בוואטסאפ
           </a>
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto p-4 space-y-6">
-        {/* פאנל ניהול (גלוי רק לאחר התחברות) */}
+      <main className="max-w-4xl mx-auto px-4 -mt-6 space-y-6 relative z-20">
+        {/* פאנל ניהול */}
         {isAdmin && (
-          <section className="bg-white border-2 border-blue-600 rounded-2xl p-5 shadow-lg space-y-6">
+          <section className="bg-white border-2 border-blue-600 rounded-3xl p-6 shadow-xl space-y-6">
             <div className="flex justify-between items-center border-b pb-3">
-              <h2 className="text-lg font-bold text-blue-900 flex items-center gap-2">
-                <BarChart3 className="w-5 h-5" /> פאנל ניהול וסטטיסטיקות
+              <h2 className="text-lg font-extrabold text-blue-950 flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-blue-600" /> פאנל ניהול וסטטיסטיקות
               </h2>
-              <button onClick={() => setIsAdmin(false)} className="text-sm text-slate-500 hover:text-red-600">
+              <button onClick={() => setIsAdmin(false)} className="text-sm font-semibold text-slate-500 hover:text-red-600">
                 יציאה מניהול
               </button>
             </div>
 
-            {/* נתוני סטטיסטיקה */}
             <div className="grid grid-cols-2 gap-4">
-              <div className="bg-blue-50 p-4 rounded-xl text-center">
-                <div className="text-3xl font-extrabold text-blue-700">{stats.views}</div>
-                <div className="text-xs text-slate-600 mt-1">כניסות למדריך</div>
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-100 p-4 rounded-2xl text-center">
+                <div className="text-3xl font-black text-blue-700">{stats.views}</div>
+                <div className="text-xs font-semibold text-slate-600 mt-1">כניסות למדריך</div>
               </div>
-              <div className="bg-emerald-50 p-4 rounded-xl text-center">
-                <div className="text-3xl font-extrabold text-emerald-700">{stats.clicks}</div>
-                <div className="text-xs text-slate-600 mt-1">לחיצות על מקומות/ניווט</div>
+              <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100 p-4 rounded-2xl text-center">
+                <div className="text-3xl font-black text-emerald-700">{stats.clicks}</div>
+                <div className="text-xs font-semibold text-slate-600 mt-1">לחיצות על מקומות וניווט</div>
               </div>
             </div>
 
             {stats.topPlaces.length > 0 && (
-              <div className="bg-slate-50 p-3 rounded-xl text-sm">
-                <div className="font-semibold mb-2 text-slate-700">המקומות הנצפים ביותר:</div>
-                <ul className="space-y-1">
+              <div className="bg-slate-50 p-4 rounded-2xl text-sm border">
+                <div className="font-bold mb-2 text-slate-800">המקומות הכי מבוקשים אצל הלקוחות:</div>
+                <ul className="space-y-1.5">
                   {stats.topPlaces.map(([name, count]) => (
                     <li key={name} className="flex justify-between text-slate-600">
                       <span>{name}</span>
@@ -241,24 +238,23 @@ export default function GeorgiaGuideApp() {
               </div>
             )}
 
-            {/* טופס הוספת מקום חדש */}
             <form onSubmit={handleAddPlace} className="space-y-3 border-t pt-4">
-              <h3 className="font-bold text-slate-800 flex items-center gap-1">
-                <Plus className="w-4 h-4" /> הוספת מקום חדש למפה
+              <h3 className="font-bold text-slate-800 flex items-center gap-1.5">
+                <Plus className="w-4 h-4 text-blue-600" /> הוספת מקום חדש למפה
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
-                  placeholder="שם המקום (לדוגמה: מסעדת צ׳יסקווילי)"
+                  placeholder="שם המקום (למשל: מסעדת צ׳יסקווילי)"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   required
-                  className="border rounded-lg p-2.5 text-sm w-full"
+                  className="border border-slate-300 rounded-xl p-3 text-sm w-full focus:ring-2 focus:ring-blue-500 outline-none"
                 />
                 <select
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
-                  className="border rounded-lg p-2.5 text-sm w-full bg-white"
+                  className="border border-slate-300 rounded-xl p-3 text-sm w-full bg-white focus:ring-2 focus:ring-blue-500 outline-none"
                 >
                   <option value="מסעדות">מסעדות</option>
                   <option value="אטרקציות">אטרקציות</option>
@@ -271,17 +267,17 @@ export default function GeorgiaGuideApp() {
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 rows={2}
-                className="border rounded-lg p-2.5 text-sm w-full"
+                className="border border-slate-300 rounded-xl p-3 text-sm w-full focus:ring-2 focus:ring-blue-500 outline-none"
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
-                  placeholder="קואורדינטות מגוגל מפות (למשל: 41.7151, 44.8271)"
+                  placeholder="קואורדינטות מגוגל מפות (למשל: 41.6934, 44.8015)"
                   value={newCoords}
                   onChange={(e) => setNewCoords(e.target.value)}
                   required
                   dir="ltr"
-                  className="border rounded-lg p-2.5 text-sm w-full text-left"
+                  className="border border-slate-300 rounded-xl p-3 text-sm w-full text-left focus:ring-2 focus:ring-blue-500 outline-none"
                 />
                 <input
                   type="url"
@@ -289,31 +285,62 @@ export default function GeorgiaGuideApp() {
                   value={newMapsUrl}
                   onChange={(e) => setNewMapsUrl(e.target.value)}
                   dir="ltr"
-                  className="border rounded-lg p-2.5 text-sm w-full text-left"
+                  className="border border-slate-300 rounded-xl p-3 text-sm w-full text-left focus:ring-2 focus:ring-blue-500 outline-none"
                 />
               </div>
-              <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg transition">
+              <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition">
                 שמור והוסף למפה עכשיו
               </button>
             </form>
           </section>
         )}
 
-        {/* מפה אינטראקטיבית חיה */}
-        <section className="bg-white rounded-2xl shadow-sm border overflow-hidden">
-          <div ref={mapRef} className="w-full h-72 sm:h-96 z-0" />
+        {/* מפה אינטראקטיבית */}
+        <section className="bg-white rounded-3xl shadow-md border border-slate-200 overflow-hidden">
+          <div className="px-5 py-3.5 border-b bg-slate-50 flex justify-between items-center">
+            <span className="font-bold text-slate-800 text-sm flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-blue-600" /> מפת ההמלצות של טביליסי וגאורגיה
+            </span>
+            <span className="text-xs text-slate-500">לחצו על סיכה לפרטים וניווט</span>
+          </div>
+          <div ref={mapRef} style={{ height: '380px', width: '100%' }} className="z-0 bg-slate-200" />
+        </section>
+
+        {/* כרטיסי מידע מהירים לפני טיסה */}
+        <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3">
+            <div className="bg-blue-50 p-2.5 rounded-xl text-blue-600 shrink-0"><Plane className="w-5 h-5" /></div>
+            <div>
+              <h3 className="font-bold text-sm text-slate-900">סים ואינטרנט בשדה</h3>
+              <p className="text-xs text-slate-500 mt-1">מומלץ לרכוש Magti בדוכן בשדה התעופה – קליטה מעולה גם בהרים.</p>
+            </div>
+          </div>
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3">
+            <div className="bg-emerald-50 p-2.5 rounded-xl text-emerald-600 shrink-0"><CreditCard className="w-5 h-5" /></div>
+            <div>
+              <h3 className="font-bold text-sm text-slate-900">המרת מטבע</h3>
+              <p className="text-xs text-slate-500 mt-1">הביאו דולר או יורו והמירו ללארי (GEL) בצ׳יינג׳ים בעיר – שער עדיף משמעותית.</p>
+            </div>
+          </div>
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3">
+            <div className="bg-amber-50 p-2.5 rounded-xl text-amber-600 shrink-0"><ShieldCheck className="w-5 h-5" /></div>
+            <div>
+              <h3 className="font-bold text-sm text-slate-900">טיולים והעברות</h3>
+              <p className="text-xs text-slate-500 mt-1">רכבים ממוזגים ונהגים דוברי עברית לכל היעדים – ללא צורך במקדמה.</p>
+            </div>
+          </div>
         </section>
 
         {/* סינון קטגוריות */}
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="flex gap-2 overflow-x-auto py-1">
           {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
-              className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition ${
+              className={`px-5 py-2.5 rounded-2xl text-sm font-bold whitespace-nowrap transition ${
                 selectedCategory === cat
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-white text-slate-700 border hover:bg-slate-100'
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                  : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
               }`}
             >
               {cat}
@@ -326,18 +353,18 @@ export default function GeorgiaGuideApp() {
           {loading ? (
             <div className="text-center py-10 text-slate-500">טוען המלצות ומפה...</div>
           ) : filteredPlaces.length === 0 ? (
-            <div className="bg-white rounded-2xl p-8 text-center border text-slate-500">
-              עדיין לא נוספו מקומות בקטגוריה זו. היכנס לפאנל הניהול למטה כדי להוסיף!
+            <div className="bg-white rounded-3xl p-8 text-center border border-slate-200 text-slate-500">
+              עדיין לא נוספו מקומות בקטגוריה זו. היכנס לפאנל הניהול למטה כדי להוסיף את ההמלצה הראשונה!
             </div>
           ) : (
             filteredPlaces.map((place) => (
-              <div key={place.id} className="bg-white rounded-2xl p-4 shadow-sm border flex flex-col sm:flex-row justify-between gap-4">
-                <div className="space-y-1">
+              <div key={place.id} className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between gap-4 hover:shadow-md transition">
+                <div className="space-y-1.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700">
                       {place.category}
                     </span>
-                    <h3 className="font-bold text-lg text-slate-900">{place.name}</h3>
+                    <h3 className="font-extrabold text-lg text-slate-900">{place.name}</h3>
                   </div>
                   {place.description && <p className="text-sm text-slate-600 leading-relaxed">{place.description}</p>}
                 </div>
@@ -345,7 +372,7 @@ export default function GeorgiaGuideApp() {
                 <div className="flex sm:flex-col justify-end gap-2 shrink-0">
                   <button
                     onClick={() => focusOnMap(place)}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold transition"
+                    className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition"
                   >
                     <MapPin className="w-4 h-4 text-blue-600" /> הצג במפה
                   </button>
@@ -354,7 +381,7 @@ export default function GeorgiaGuideApp() {
                       href={place.google_maps_url}
                       target="_blank"
                       onClick={() => trackEvent('place_click', place.name + ' (ניווט)')}
-                      className="flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition"
+                      className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
                     >
                       <Navigation className="w-4 h-4" /> נווט לשם
                     </a>
@@ -362,7 +389,7 @@ export default function GeorgiaGuideApp() {
                   {isAdmin && (
                     <button
                       onClick={() => handleDeletePlace(place.id)}
-                      className="flex items-center justify-center gap-1 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-semibold transition"
+                      className="flex items-center justify-center gap-1 px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-bold transition"
                     >
                       <Trash2 className="w-3.5 h-3.5" /> מחק
                     </button>
@@ -374,27 +401,27 @@ export default function GeorgiaGuideApp() {
         </section>
       </main>
 
-      {/* כפתור כניסת מנהל בתחתית */}
-      <footer className="max-w-3xl mx-auto px-4 mt-10 text-center">
+      {/* כניסת מנהל */}
+      <footer className="max-w-4xl mx-auto px-4 mt-12 text-center">
         {!isAdmin && !showLogin && (
           <button
             onClick={() => setShowLogin(true)}
-            className="text-xs text-slate-400 hover:text-slate-600 inline-flex items-center gap-1"
+            className="text-xs text-slate-400 hover:text-slate-600 inline-flex items-center gap-1.5 bg-white px-4 py-2 rounded-full border shadow-sm"
           >
-            <Lock className="w-3 h-3" /> כניסת מנהל
+            <Lock className="w-3.5 h-3.5" /> כניסת מנהל
           </button>
         )}
 
         {showLogin && (
-          <form onSubmit={handleAdminLogin} className="inline-flex items-center gap-2 bg-white p-2 rounded-xl border shadow-sm">
+          <form onSubmit={handleAdminLogin} className="inline-flex items-center gap-2 bg-white p-2.5 rounded-2xl border shadow-md">
             <input
               type="password"
               placeholder="סיסמת ניהול"
               value={passwordInput}
               onChange={(e) => setPasswordInput(e.target.value)}
-              className="border rounded-lg px-3 py-1.5 text-sm w-36"
+              className="border rounded-xl px-3 py-2 text-sm w-40 outline-none focus:ring-2 focus:ring-blue-500"
             />
-            <button type="submit" className="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium">
+            <button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold">
               כניסה
             </button>
             <button type="button" onClick={() => setShowLogin(false)} className="text-xs text-slate-400 px-2">
