@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { MapPin, Navigation, Plus, Trash2, BarChart3, Lock, Plane, CreditCard, Star, ShieldCheck, PhoneCall } from 'lucide-react';
 
@@ -12,18 +12,22 @@ const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'BLACKACE888';
 export default function GeorgiaGuideApp() {
   const [places, setPlaces] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('הכל');
-  const [activePlace, setActivePlace] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [stats, setStats] = useState({ views: 0, clicks: 0, topPlaces: [] });
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('מסעדות');
   const [newDesc, setNewDesc] = useState('');
   const [newCoords, setNewCoords] = useState('');
   const [newMapsUrl, setNewMapsUrl] = useState('');
+
+  const mapRef = useRef(null);
+  const leafletMap = useRef(null);
+  const markersLayer = useRef(null);
 
   useEffect(() => {
     if (!supabase) {
@@ -34,12 +38,59 @@ export default function GeorgiaGuideApp() {
     trackEvent('page_view', 'דף ראשי');
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !mapRef.current || leafletMap.current) return;
+
+    const initMap = async () => {
+      const L = (await import('leaflet')).default;
+      leafletMap.current = L.map(mapRef.current, { scrollWheelZoom: false }).setView([41.7151, 44.8271], 12);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(leafletMap.current);
+
+      markersLayer.current = L.layerGroup().addTo(leafletMap.current);
+      setTimeout(() => leafletMap.current?.invalidateSize(), 400);
+      updateMarkers(places);
+    };
+
+    initMap();
+  }, [loading]);
+
+  useEffect(() => {
+    updateMarkers(filteredPlaces);
+  }, [places, selectedCategory]);
+
+  const updateMarkers = async (items) => {
+    if (!leafletMap.current || !markersLayer.current) return;
+    const L = (await import('leaflet')).default;
+    markersLayer.current.clearLayers();
+
+    const customIcon = L.divIcon({
+      className: '',
+      html: `<div style="background:#2563eb;width:26px;height:26px;border-radius:50%;border:3px solid white;box-shadow:0 3px 8px rgba(0,0,0,0.4);"></div>`,
+      iconSize: [26, 26],
+      iconAnchor: [13, 13]
+    });
+
+    items.forEach((place) => {
+      if (place.lat && place.lng) {
+        const marker = L.marker([place.lat, place.lng], { icon: customIcon })
+          .bindPopup(`
+            <div dir="rtl" style="font-family:sans-serif;text-align:right;min-width:170px;">
+              <strong style="font-size:15px;color:#1e3a8a;display:block;margin-bottom:4px;">${place.name}</strong>
+              <p style="margin:0 0 8px 0;font-size:12px;color:#475569;">${place.description || ''}</p>
+              ${place.google_maps_url ? `<a href="${place.google_maps_url}" target="_blank" style="display:inline-block;background:#2563eb;color:white;padding:5px 10px;border-radius:6px;font-weight:bold;font-size:12px;text-decoration:none;">נווט בגוגל מפות ↗</a>` : ''}
+            </div>
+          `);
+        markersLayer.current.addLayer(marker);
+      }
+    });
+  };
+
   const fetchPlaces = async () => {
     const { data, error } = await supabase.from('places').select('*').order('created_at', { ascending: false });
-    if (!error && data) {
-      setPlaces(data);
-      if (data.length > 0 && !activePlace) setActivePlace(data[0]);
-    }
+    if (!error && data) setPlaces(data);
     setLoading(false);
   };
 
@@ -76,12 +127,17 @@ export default function GeorgiaGuideApp() {
 
   const handleAddPlace = async (e) => {
     e.preventDefault();
+    if (!supabase) {
+      alert('שגיאה: חיבור Supabase לא מוגדר ב-Vercel');
+      return;
+    }
     const parts = newCoords.split(',').map((s) => parseFloat(s.trim()));
     if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) {
-      alert('יש להזין קואורדינטות מגוגל מפות (לדוגמה: 41.6934, 44.8015)');
+      alert('יש להזין קואורדינטות תקינות (לדוגמה: 41.7025, 44.7921)');
       return;
     }
 
+    setSaving(true);
     const { error } = await supabase.from('places').insert([{
       name: newName,
       category: newCategory,
@@ -90,6 +146,7 @@ export default function GeorgiaGuideApp() {
       lng: parts[1],
       google_maps_url: newMapsUrl
     }]);
+    setSaving(false);
 
     if (!error) {
       setNewName('');
@@ -97,6 +154,7 @@ export default function GeorgiaGuideApp() {
       setNewCoords('');
       setNewMapsUrl('');
       fetchPlaces();
+      alert('המקום נשמר והתווסף למפה בהצלחה!');
     } else {
       alert('שגיאה בשמירה: ' + error.message);
     }
@@ -110,24 +168,19 @@ export default function GeorgiaGuideApp() {
 
   const focusOnMap = (place) => {
     trackEvent('place_click', place.name);
-    setActivePlace(place);
-    window.scrollTo({ top: 180, behavior: 'smooth' });
+    if (leafletMap.current && place.lat && place.lng) {
+      leafletMap.current.flyTo([place.lat, place.lng], 16);
+      window.scrollTo({ top: 180, behavior: 'smooth' });
+    }
   };
-
-  // כתובת Google Maps חיה ללא צורך ב-API Key
-  const mapQuery = activePlace && activePlace.lat && activePlace.lng
-    ? `${activePlace.lat},${activePlace.lng}`
-    : 'Tbilisi,Georgia';
-  const googleMapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&hl=iw&z=${activePlace ? 16 : 12}&output=embed`;
 
   const categories = ['הכל', 'מסעדות', 'אטרקציות', 'טיפים', 'קניות'];
   const filteredPlaces = selectedCategory === 'הכל' ? places : places.filter((p) => p.category === selectedCategory);
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-100 text-slate-900 font-sans pb-20">
-      {/* באנר עליון */}
-      <header className="bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 text-white pt-8 pb-12 px-5 shadow-xl relative overflow-hidden">
-        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 relative z-10">
+      <header className="bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 text-white pt-8 pb-12 px-5 shadow-xl">
+        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <div className="inline-flex items-center gap-1.5 bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-semibold px-3 py-1 rounded-full mb-3">
               <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" /> מדריך רשמי למטיילים בגאורגיה
@@ -141,7 +194,7 @@ export default function GeorgiaGuideApp() {
             href="https://wa.me/995555000000"
             target="_blank"
             onClick={() => trackEvent('whatsapp_click', 'כפתור וואטסאפ ראשי')}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white px-5 py-3 rounded-2xl text-sm font-bold shadow-lg shadow-emerald-950/30 flex items-center gap-2 transition transform hover:-translate-y-0.5 shrink-0"
+            className="bg-emerald-500 hover:bg-emerald-600 text-white px-5 py-3 rounded-2xl text-sm font-bold shadow-lg flex items-center gap-2 transition shrink-0"
           >
             <PhoneCall className="w-4 h-4" /> דברו איתי בוואטסאפ
           </a>
@@ -149,7 +202,6 @@ export default function GeorgiaGuideApp() {
       </header>
 
       <main className="max-w-4xl mx-auto px-4 -mt-6 space-y-6 relative z-20">
-        {/* פאנל ניהול */}
         {isAdmin && (
           <section className="bg-white border-2 border-blue-600 rounded-3xl p-6 shadow-xl space-y-6">
             <div className="flex justify-between items-center border-b pb-3">
@@ -162,29 +214,15 @@ export default function GeorgiaGuideApp() {
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-100 p-4 rounded-2xl text-center">
+              <div className="bg-blue-50 border border-blue-100 p-4 rounded-2xl text-center">
                 <div className="text-3xl font-black text-blue-700">{stats.views}</div>
                 <div className="text-xs font-semibold text-slate-600 mt-1">כניסות למדריך</div>
               </div>
-              <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100 p-4 rounded-2xl text-center">
+              <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-2xl text-center">
                 <div className="text-3xl font-black text-emerald-700">{stats.clicks}</div>
                 <div className="text-xs font-semibold text-slate-600 mt-1">לחיצות על מקומות וניווט</div>
               </div>
             </div>
-
-            {stats.topPlaces.length > 0 && (
-              <div className="bg-slate-50 p-4 rounded-2xl text-sm border">
-                <div className="font-bold mb-2 text-slate-800">המקומות הכי מבוקשים אצל הלקוחות:</div>
-                <ul className="space-y-1.5">
-                  {stats.topPlaces.map(([name, count]) => (
-                    <li key={name} className="flex justify-between text-slate-600">
-                      <span>{name}</span>
-                      <span className="font-bold text-blue-700">{count} לחיצות</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
 
             <form onSubmit={handleAddPlace} className="space-y-3 border-t pt-4">
               <h3 className="font-bold text-slate-800 flex items-center gap-1.5">
@@ -193,16 +231,16 @@ export default function GeorgiaGuideApp() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
-                  placeholder="שם המקום (למשל: מסעדת צ׳יסקווילי)"
+                  placeholder="שם המקום (למשל: Pasanauri)"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   required
-                  className="border border-slate-300 rounded-xl p-3 text-sm w-full focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="border border-slate-300 rounded-xl p-3 text-sm w-full outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <select
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
-                  className="border border-slate-300 rounded-xl p-3 text-sm w-full bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="border border-slate-300 rounded-xl p-3 text-sm w-full bg-white outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="מסעדות">מסעדות</option>
                   <option value="אטרקציות">אטרקציות</option>
@@ -215,62 +253,48 @@ export default function GeorgiaGuideApp() {
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 rows={2}
-                className="border border-slate-300 rounded-xl p-3 text-sm w-full focus:ring-2 focus:ring-blue-500 outline-none"
+                className="border border-slate-300 rounded-xl p-3 text-sm w-full outline-none focus:ring-2 focus:ring-blue-500"
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
-                  placeholder="קואורדינטות מגוגל מפות (למשל: 41.6934, 44.8015)"
+                  placeholder="קואורדינטות (למשל: 41.7025, 44.7921)"
                   value={newCoords}
                   onChange={(e) => setNewCoords(e.target.value)}
                   required
                   dir="ltr"
-                  className="border border-slate-300 rounded-xl p-3 text-sm w-full text-left focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="border border-slate-300 rounded-xl p-3 text-sm w-full text-left outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <input
                   type="url"
-                  placeholder="קישור לניווט בגוגל מפות (Google Maps Link)"
+                  placeholder="קישור לניווט בגוגל מפות"
                   value={newMapsUrl}
                   onChange={(e) => setNewMapsUrl(e.target.value)}
                   dir="ltr"
-                  className="border border-slate-300 rounded-xl p-3 text-sm w-full text-left focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="border border-slate-300 rounded-xl p-3 text-sm w-full text-left outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-              <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition">
-                שמור והוסף למפה עכשיו
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 text-white font-bold py-3 rounded-xl shadow transition"
+              >
+                {saving ? 'שומר...' : 'שמור והוסף למפה עכשיו'}
               </button>
             </form>
           </section>
         )}
 
-        {/* מפת Google Maps חיה (ללא API Key) */}
         <section className="bg-white rounded-3xl shadow-md border border-slate-200 overflow-hidden">
-          <div className="px-5 py-3.5 border-b bg-slate-50 flex flex-wrap justify-between items-center gap-2">
+          <div className="px-5 py-3.5 border-b bg-slate-50 flex justify-between items-center">
             <span className="font-bold text-slate-800 text-sm flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-blue-600" />
-              {activePlace ? `מציג במפה: ${activePlace.name}` : 'מפת טביליסי וגאורגיה (Google Maps)'}
+              <MapPin className="w-4 h-4 text-blue-600" /> מפת ההמלצות של טביליסי וגאורגיה
             </span>
-            {activePlace && (
-              <button
-                onClick={() => setActivePlace(null)}
-                className="text-xs text-blue-600 hover:underline font-semibold"
-              >
-                הצג מבט כללי על טביליסי
-              </button>
-            )}
+            <span className="text-xs text-slate-500">לחצו על סיכה כחולה לפרטים וניווט</span>
           </div>
-          <iframe
-            title="Google Map"
-            src={googleMapsEmbedUrl}
-            width="100%"
-            height="380"
-            style={{ border: 0 }}
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-          />
+          <div ref={mapRef} style={{ height: '380px', width: '100%' }} className="z-0 bg-slate-200" />
         </section>
 
-        {/* כרטיסי מידע מהירים לפני טיסה */}
         <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3">
             <div className="bg-blue-50 p-2.5 rounded-xl text-blue-600 shrink-0"><Plane className="w-5 h-5" /></div>
@@ -295,7 +319,6 @@ export default function GeorgiaGuideApp() {
           </div>
         </section>
 
-        {/* סינון קטגוריות */}
         <div className="flex gap-2 overflow-x-auto py-1">
           {categories.map((cat) => (
             <button
@@ -303,7 +326,7 @@ export default function GeorgiaGuideApp() {
               onClick={() => setSelectedCategory(cat)}
               className={`px-5 py-2.5 rounded-2xl text-sm font-bold whitespace-nowrap transition ${
                 selectedCategory === cat
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                  ? 'bg-blue-600 text-white shadow-md'
                   : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
               }`}
             >
@@ -312,7 +335,6 @@ export default function GeorgiaGuideApp() {
           ))}
         </div>
 
-        {/* רשימת המקומות */}
         <section className="space-y-3">
           {loading ? (
             <div className="text-center py-10 text-slate-500">טוען המלצות ומפה...</div>
@@ -322,12 +344,7 @@ export default function GeorgiaGuideApp() {
             </div>
           ) : (
             filteredPlaces.map((place) => (
-              <div
-                key={place.id}
-                className={`bg-white rounded-3xl p-5 shadow-sm border transition flex flex-col sm:flex-row justify-between gap-4 hover:shadow-md ${
-                  activePlace?.id === place.id ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-200'
-                }`}
-              >
+              <div key={place.id} className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between gap-4 hover:shadow-md transition">
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700">
@@ -370,7 +387,6 @@ export default function GeorgiaGuideApp() {
         </section>
       </main>
 
-      {/* כניסת מנהל */}
       <footer className="max-w-4xl mx-auto px-4 mt-12 text-center">
         {!isAdmin && !showLogin && (
           <button
