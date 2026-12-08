@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { MapPin, Navigation, Plus, Trash2, BarChart3, Lock, Plane, CreditCard, Star, ShieldCheck, PhoneCall } from 'lucide-react';
 
@@ -12,6 +12,7 @@ const ADMIN_PASSWORD = process.env.NEXT_PUBLIC_ADMIN_PASSWORD || 'BLACKACE888';
 export default function GeorgiaGuideApp() {
   const [places, setPlaces] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('הכל');
+  const [activePlace, setActivePlace] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
@@ -24,10 +25,6 @@ export default function GeorgiaGuideApp() {
   const [newCoords, setNewCoords] = useState('');
   const [newMapsUrl, setNewMapsUrl] = useState('');
 
-  const mapRef = useRef(null);
-  const leafletMap = useRef(null);
-  const markersLayer = useRef(null);
-
   useEffect(() => {
     if (!supabase) {
       setLoading(false);
@@ -37,65 +34,12 @@ export default function GeorgiaGuideApp() {
     trackEvent('page_view', 'דף ראשי');
   }, []);
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !mapRef.current || leafletMap.current) return;
-
-    const initMap = async () => {
-      try {
-        const L = (await import('leaflet')).default;
-        leafletMap.current = L.map(mapRef.current, { scrollWheelZoom: false }).setView([41.7151, 44.8271], 12);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap'
-        }).addTo(leafletMap.current);
-
-        markersLayer.current = L.layerGroup().addTo(leafletMap.current);
-        setTimeout(() => {
-          leafletMap.current?.invalidateSize();
-        }, 300);
-        updateMarkers(places);
-      } catch (err) {
-        console.error('Map init error:', err);
-      }
-    };
-
-    initMap();
-  }, [loading]);
-
-  useEffect(() => {
-    updateMarkers(filteredPlaces);
-  }, [places, selectedCategory]);
-
-  const updateMarkers = async (items) => {
-    if (!leafletMap.current || !markersLayer.current) return;
-    const L = (await import('leaflet')).default;
-    markersLayer.current.clearLayers();
-
-    const customIcon = L.divIcon({
-      className: 'custom-pin',
-      html: `<div style="background:linear-gradient(135deg,#1d4ed8,#3b82f6);width:28px;height:28px;border-radius:50%;border:3px solid white;box-shadow:0 4px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:12px;">📍</div>`,
-      iconSize: [28, 28],
-      iconAnchor: [14, 14]
-    });
-
-    items.forEach((place) => {
-      if (place.lat && place.lng) {
-        const marker = L.marker([place.lat, place.lng], { icon: customIcon })
-          .bindPopup(`
-            <div dir="rtl" style="font-family:sans-serif;text-align:right;min-width:180px;padding:4px;">
-              <strong style="font-size:15px;color:#1e3a8a;display:block;margin-bottom:4px;">${place.name}</strong>
-              <p style="margin:0 0 8px 0;font-size:12px;color:#475569;line-height:1.4;">${place.description || ''}</p>
-              ${place.google_maps_url ? `<a href="${place.google_maps_url}" target="_blank" style="display:inline-block;background:#2563eb;color:white;padding:5px 10px;border-radius:6px;font-weight:bold;font-size:12px;text-decoration:none;">פתח ניווט בגוגל מפות ↗</a>` : ''}
-            </div>
-          `);
-        markersLayer.current.addLayer(marker);
-      }
-    });
-  };
-
   const fetchPlaces = async () => {
     const { data, error } = await supabase.from('places').select('*').order('created_at', { ascending: false });
-    if (!error && data) setPlaces(data);
+    if (!error && data) {
+      setPlaces(data);
+      if (data.length > 0 && !activePlace) setActivePlace(data[0]);
+    }
     setLoading(false);
   };
 
@@ -166,18 +110,22 @@ export default function GeorgiaGuideApp() {
 
   const focusOnMap = (place) => {
     trackEvent('place_click', place.name);
-    if (leafletMap.current && place.lat && place.lng) {
-      leafletMap.current.flyTo([place.lat, place.lng], 16);
-      window.scrollTo({ top: 180, behavior: 'smooth' });
-    }
+    setActivePlace(place);
+    window.scrollTo({ top: 180, behavior: 'smooth' });
   };
+
+  // כתובת Google Maps חיה ללא צורך ב-API Key
+  const mapQuery = activePlace && activePlace.lat && activePlace.lng
+    ? `${activePlace.lat},${activePlace.lng}`
+    : 'Tbilisi,Georgia';
+  const googleMapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&hl=iw&z=${activePlace ? 16 : 12}&output=embed`;
 
   const categories = ['הכל', 'מסעדות', 'אטרקציות', 'טיפים', 'קניות'];
   const filteredPlaces = selectedCategory === 'הכל' ? places : places.filter((p) => p.category === selectedCategory);
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-100 text-slate-900 font-sans pb-20">
-      {/* באנר עליון יוקרתי */}
+      {/* באנר עליון */}
       <header className="bg-gradient-to-br from-slate-900 via-blue-950 to-blue-900 text-white pt-8 pb-12 px-5 shadow-xl relative overflow-hidden">
         <div className="max-w-4xl mx-auto flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 relative z-10">
           <div>
@@ -295,15 +243,31 @@ export default function GeorgiaGuideApp() {
           </section>
         )}
 
-        {/* מפה אינטראקטיבית */}
+        {/* מפת Google Maps חיה (ללא API Key) */}
         <section className="bg-white rounded-3xl shadow-md border border-slate-200 overflow-hidden">
-          <div className="px-5 py-3.5 border-b bg-slate-50 flex justify-between items-center">
+          <div className="px-5 py-3.5 border-b bg-slate-50 flex flex-wrap justify-between items-center gap-2">
             <span className="font-bold text-slate-800 text-sm flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-blue-600" /> מפת ההמלצות של טביליסי וגאורגיה
+              <MapPin className="w-4 h-4 text-blue-600" />
+              {activePlace ? `מציג במפה: ${activePlace.name}` : 'מפת טביליסי וגאורגיה (Google Maps)'}
             </span>
-            <span className="text-xs text-slate-500">לחצו על סיכה לפרטים וניווט</span>
+            {activePlace && (
+              <button
+                onClick={() => setActivePlace(null)}
+                className="text-xs text-blue-600 hover:underline font-semibold"
+              >
+                הצג מבט כללי על טביליסי
+              </button>
+            )}
           </div>
-          <div ref={mapRef} style={{ height: '380px', width: '100%' }} className="z-0 bg-slate-200" />
+          <iframe
+            title="Google Map"
+            src={googleMapsEmbedUrl}
+            width="100%"
+            height="380"
+            style={{ border: 0 }}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+          />
         </section>
 
         {/* כרטיסי מידע מהירים לפני טיסה */}
@@ -358,7 +322,12 @@ export default function GeorgiaGuideApp() {
             </div>
           ) : (
             filteredPlaces.map((place) => (
-              <div key={place.id} className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between gap-4 hover:shadow-md transition">
+              <div
+                key={place.id}
+                className={`bg-white rounded-3xl p-5 shadow-sm border transition flex flex-col sm:flex-row justify-between gap-4 hover:shadow-md ${
+                  activePlace?.id === place.id ? 'border-blue-500 ring-2 ring-blue-100' : 'border-slate-200'
+                }`}
+              >
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700">
